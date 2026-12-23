@@ -44,23 +44,32 @@ jobs:
 
       - name: Poner el icono
         run: |
-          ICONO=$(find . -iname 'icono*.png' | sort | tail -n 1)
-          if [ -n "$ICONO" ]; then
-            RES=/tmp/app/android/app/src/main/res
-            rm -rf $RES/mipmap-anydpi-v26
-            for d in $RES/mipmap-*; do
-              cp "$ICONO" $d/ic_launcher.png
-              cp "$ICONO" $d/ic_launcher_round.png
-            done
+          ICONO=$(find . -iname 'icono*.png' -o -iname 'icono*.jpg' | sort | tail -n 1)
+          if [ -z "$ICONO" ]; then
+            echo "::warning::No encontre el icono, se usa el generico"
+            exit 0
           fi
+          which convert || (sudo apt-get update && sudo apt-get install -y imagemagick)
+          RES=/tmp/app/android/app/src/main/res
+          rm -rf $RES/mipmap-anydpi-v26
+          for d in $RES/mipmap-*; do
+            convert "$ICONO" -resize 192x192! png32:$d/ic_launcher.png
+            cp $d/ic_launcher.png $d/ic_launcher_round.png
+          done
 
       - name: Compilar
         run: |
           cd /tmp/app/android
-          ./gradlew assembleDebug
+          if ! ./gradlew assembleDebug > /tmp/log.txt 2>&1; then
+            cat /tmp/log.txt
+            echo "===== MOTIVO DEL ERROR ====="
+            grep -A20 "What went wrong" /tmp/log.txt
+            exit 1
+          fi
           cp app/build/outputs/apk/debug/app-debug.apk "$GITHUB_WORKSPACE/Guante-de-Oro.apk"
 
       - name: Publicar el APK
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release create "apk-${{ github.run_number }}-${{ github.run_attempt }}" Guante-de-Oro.apk --title "Guante de Oro APK" --notes "APK del juego"
+          
