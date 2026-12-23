@@ -81,7 +81,7 @@ addEventListener('resize',size);size();
 let best=0;try{best=+localStorage.getItem('portero')||0}catch(e){}
 let state='start',saves=0,lives=3,ball,wait=0,msg='',msgT=0,last=0;
 let dive=null,K=null,next=null,shots=0;
-function go(t){if(state!=='play')return;from=K?[K[0],K[1]]:null;td=dive?.09:0;landed=false;
+function go(t,corrige){if(state!=='play'||!ball||ball.done||(ball.tirado&&!corrige))return;ball.tirado=true;from=K?[K[0],K[1]]:null;td=dive?.09:0;landed=false;
  t={x:t.x,y:t.y,off:9,delay:0,vel:1};
  if(ball&&!ball.done){
   const left=(1-ball.p)*ball.dur,off=Math.hypot(t.x-ball.tx,t.y-ball.ty)/g.h;
@@ -105,12 +105,12 @@ c.addEventListener('pointerdown',e=>{
   return;
  }
  if(state!=='play'){if(wait<=0){state='play';saves=0;shots=0;ball=null;dive=null;wait=.8;msg=''}}
- else{down={x:e.clientX,y:e.clientY};go(aArco(down.x,down.y))}
+ else{down={x:e.clientX,y:e.clientY,t:e.timeStamp,b:ball};go(aArco(down.x,down.y))}
 });
 addEventListener('pointerup',e=>{
  if(!down)return;const dx=e.clientX-down.x,dy=e.clientY-down.y;
  // deslizar: se tira hacia esa dirección
- if(Math.hypot(dx,dy)>40)go(Math.abs(dx)>Math.abs(dy)?{x:W/2+Math.sign(dx)*g.w*.38,y:g.t+g.h*.5}:{x:W/2,y:g.t+g.h*(dy<0?.08:.88)});
+ if(Math.hypot(dx,dy)>40)go(Math.abs(dx)>Math.abs(dy)?{x:W/2+Math.sign(dx)*g.w*.38,y:g.t+g.h*.5}:{x:W/2,y:g.t+g.h*(dy<0?.08:.88)},down.b===ball&&e.timeStamp-down.t<200);
  down=null;
 });
 // Tienda: se guarda en este dispositivo
@@ -189,17 +189,17 @@ function update(dt){
  msgT-=dt;wait-=dt;fiesta-=dt;
  for(const d of dust){d.t-=dt;d.x+=d.vx*dt;d.y+=d.vy*dt;d.vy+=200*dt}dust=dust.filter(d=>d.t>0);
  if(state!=='play')return;
- if(!ball){if(wait<=0)shoot();return}
+ if(!ball){if(wait<=0){shoot();SON.patada()}return}
  if(!ball.done){
   ball.p+=dt/ball.dur;
   if(ball.p>=1){
    ball.p=1;ball.done=true;wait=.9;shots++;
    const hit=touch(pos(ball))||(dive&&dive.off<G().snap?{x:dive.x}:null);
    if(hit){
-    saves++;SV.coins+=10*T().premio;store();
+    saves++;SV.coins+=10*T().premio;store();SON.tapada();
     if(dive?dive.off<G().catch:Math.abs(ball.tx-W/2)<g.w*.15){msg='¡La agarró!';ball.held=true;wait=1.4}
     else{msg='¡Despejada!';ball.vx=(Math.sign(ball.tx-W/2)||1)*(260+Math.random()*180);ball.vy=-480}
-   }else{msg='Gol';net={x:ball.tx,y:ball.ty,t0:last};ball.vx=(ball.tx-ball.sx)*.25;ball.vy=-40}
+   }else{SON.gol();msg='Gol';net={x:ball.tx,y:ball.ty,t0:last};ball.vx=(ball.tx-ball.sx)*.25;ball.vy=-40}
    fiesta=1.8;msgT=.9;ball.pos=pos(ball);
    
   }
@@ -660,6 +660,31 @@ mapa.onclick=e=>{const b=e.target.closest('button');if(!b)return;const k=b.datas
  if(k==='pais'){c.pais=i;c.sel=true}else if(k==='club')c.club[temporada()]=i;
  store();verMapa();
 };
+// Sonido generado en el teléfono: no necesita archivos
+let au=null,tribuna,ruido,nota=0,prox=0;
+function audio(){
+ if(au){if(au.state==='suspended'&&!document.hidden)au.resume();return}
+ const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return;au=new AC();
+ ruido=au.createBuffer(1,au.sampleRate*2,au.sampleRate);const d=ruido.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;
+ const src=au.createBufferSource(),f=au.createBiquadFilter();tribuna=au.createGain();src.buffer=ruido;src.loop=true;f.type='bandpass';f.frequency.value=600;f.Q.value=.6;tribuna.gain.value=0;src.connect(f).connect(tribuna).connect(au.destination);src.start();
+}
+function tono(f0,f1,dur,vol,tipo,t){const o=au.createOscillator(),v=au.createGain();o.type=tipo;o.frequency.setValueAtTime(f0,t);o.frequency.exponentialRampToValueAtTime(f1,t+dur);v.gain.setValueAtTime(vol,t);v.gain.exponentialRampToValueAtTime(.001,t+dur);o.connect(v).connect(au.destination);o.start(t);o.stop(t+dur)}
+function golpe(freq,dur,vol,t,sube=0){const n=au.createBufferSource(),f=au.createBiquadFilter(),v=au.createGain();n.buffer=ruido;f.type='lowpass';f.frequency.value=freq;v.gain.setValueAtTime(sube?.001:vol,t);if(sube)v.gain.exponentialRampToValueAtTime(vol,t+sube);v.gain.exponentialRampToValueAtTime(.001,t+dur);n.connect(f).connect(v).connect(au.destination);n.start(t);n.stop(t+dur)}
+const SON={
+ patada(){if(!au)return;const t=au.currentTime;tono(160,45,.16,.7,'sine',t);golpe(1800,.07,.35,t)},
+ tapada(){if(!au)return;const t=au.currentTime;golpe(3500,.12,.6,t);tono(240,90,.12,.4,'triangle',t);golpe(900,1.5,.2,t+.05,.3)},
+ gol(){if(!au)return;golpe(500,1.3,.22,au.currentTime,.25)}
+};
+for(const e of['pointerdown','pointerup','click'])addEventListener(e,audio,true);
+document.addEventListener('visibilitychange',()=>{if(au)document.hidden?au.suspend():au.resume()});
+const MELODIA=[523,659,784,659,880,784,659,587,523,587,659,784,698,659,587,0];
+setInterval(()=>{
+ if(!au||au.state!=='running')return;const t=au.currentTime,enMapa=!mapa.hidden;
+ tribuna.gain.setTargetAtTime(!enMapa&&state==='play'?.07+Math.sin(t*.9)*.015:0,t,.4);
+ if(!enMapa){prox=0;return}
+ if(prox<t)prox=t;
+ while(prox<t+.3){const f=MELODIA[nota%16];if(f)tono(f,f,.25,.09,'triangle',prox);if(nota%4===0)tono(f/4||131,f/4||131,.5,.1,'sine',prox);nota++;prox+=.24}
+},100);
 function loop(t){const dt=Math.min((t-last)/1000||0,.033);last=t;update(dt);draw();requestAnimationFrame(loop)}
 requestAnimationFrame(loop);
 </script>
