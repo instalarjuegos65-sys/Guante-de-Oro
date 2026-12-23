@@ -2,7 +2,11 @@ name: Crear APK
 
 on:
   push:
+    branches: ['**']
   workflow_dispatch:
+
+permissions:
+  contents: write
 
 jobs:
   apk:
@@ -21,18 +25,18 @@ jobs:
 
       - name: Buscar el juego
         run: |
-          mkdir -p app/www
-          for f in index.html portero.html Portero.html; do
-            if [ -f "$f" ]; then cp "$f" app/www/index.html; break; fi
-          done
-          if [ ! -f app/www/index.html ]; then
-            echo "Sube portero.html a la raíz del repositorio"
+          JUEGO=$(find . -iname 'portero*.html' | head -n 1)
+          [ -z "$JUEGO" ] && JUEGO=$(find . -iname '*.html' | head -n 1)
+          if [ -z "$JUEGO" ]; then
+            echo "::error::No hay ningun archivo .html en el repositorio"
             exit 1
           fi
+          mkdir -p /tmp/app/www
+          cp "$JUEGO" /tmp/app/www/index.html
 
       - name: Crear el proyecto Android
-        working-directory: app
         run: |
+          cd /tmp/app
           npm init -y
           npm install @capacitor/core@7 @capacitor/cli@7 @capacitor/android@7
           npx cap init "Guante de Oro" com.instalarjuegos.guantedeoro --web-dir www
@@ -40,9 +44,9 @@ jobs:
 
       - name: Poner el icono
         run: |
-          ICONO=$(ls icono*.png 2>/dev/null | tail -n 1 || true)
+          ICONO=$(find . -iname 'icono*.png' | sort | tail -n 1)
           if [ -n "$ICONO" ]; then
-            RES=app/android/app/src/main/res
+            RES=/tmp/app/android/app/src/main/res
             rm -rf $RES/mipmap-anydpi-v26
             for d in $RES/mipmap-*; do
               cp "$ICONO" $d/ic_launcher.png
@@ -51,10 +55,12 @@ jobs:
           fi
 
       - name: Compilar
-        working-directory: app/android
-        run: ./gradlew assembleDebug
+        run: |
+          cd /tmp/app/android
+          ./gradlew assembleDebug
+          cp app/build/outputs/apk/debug/app-debug.apk "$GITHUB_WORKSPACE/Guante-de-Oro.apk"
 
-      - uses: actions/upload-artifact@v4
-        with:
-          name: Guante-de-Oro-apk
-          path: app/android/app/build/outputs/apk/debug/Guante de Oro
+      - name: Publicar el APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "apk-${{ github.run_number }}-${{ github.run_attempt }}" Guante-de-Oro.apk --title "Guante de Oro APK" --notes "APK del juego"
