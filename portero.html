@@ -685,7 +685,11 @@ setInterval(()=>{
  if(prox<t)prox=t;
  while(prox<t+.3){const f=MELODIA[nota%16];if(f)tono(f,f,.25,.09,'triangle',prox);if(nota%4===0)tono(f/4||131,f/4||131,.5,.1,'sine',prox);nota++;prox+=.24}
 },100);
-function loop(t){const dt=Math.min((t-last)/1000||0,.033);last=t;update(dt);draw();requestAnimationFrame(loop)}
+function loop(t){
+ // en el APK la pantalla puede medir 0 al arrancar: esperar y volver a medir
+ if(!innerWidth||!innerHeight){requestAnimationFrame(loop);return}
+ if(W!==innerWidth||H!==innerHeight)size();
+ const dt=Math.min((t-last)/1000||0,.033);last=t;update(dt);draw();requestAnimationFrame(loop)}
 requestAnimationFrame(loop);
 </script>
 </body>
