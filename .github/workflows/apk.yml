@@ -1,0 +1,60 @@
+name: Crear APK
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Buscar el juego
+        run: |
+          mkdir -p app/www
+          for f in index.html portero.html Portero.html; do
+            if [ -f "$f" ]; then cp "$f" app/www/index.html; break; fi
+          done
+          if [ ! -f app/www/index.html ]; then
+            echo "Sube portero.html a la raíz del repositorio"
+            exit 1
+          fi
+
+      - name: Crear el proyecto Android
+        working-directory: app
+        run: |
+          npm init -y
+          npm install @capacitor/core@7 @capacitor/cli@7 @capacitor/android@7
+          npx cap init "Guante de Oro" com.instalarjuegos.guantedeoro --web-dir www
+          npx cap add android
+
+      - name: Poner el icono
+        run: |
+          ICONO=$(ls icono*.png 2>/dev/null | tail -n 1 || true)
+          if [ -n "$ICONO" ]; then
+            RES=app/android/app/src/main/res
+            rm -rf $RES/mipmap-anydpi-v26
+            for d in $RES/mipmap-*; do
+              cp "$ICONO" $d/ic_launcher.png
+              cp "$ICONO" $d/ic_launcher_round.png
+            done
+          fi
+
+      - name: Compilar
+        working-directory: app/android
+        run: ./gradlew assembleDebug
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Guante-de-Oro-apk
+          path: app/android/app/build/outputs/apk/debug/app-debug.apk
