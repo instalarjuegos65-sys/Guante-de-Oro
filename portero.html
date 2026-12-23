@@ -170,7 +170,7 @@ menu.onclick=e=>{
 function shoot(){
  dive=null;
  const m=g.R*.5;
- ball={p:0,dur:(partido?Math.max(.7,1.45-partido.n*.006-shots*.008):Math.max(.65,(1.5-saves*.03)*T().vel)*(spot.lejos?1.2:1))*.68,
+ ball={p:0,dur:(partido?Math.max(.7,1.45-partido.n*.006-shots*.008):Math.max(.65,(1.5-saves*.03)*T().vel)*(spot.lejos?1.2:1))*.58,
   tx:g.l+m+Math.random()*(g.w-2*m),ty:g.t+m+Math.random()*(g.h-2*m),
   sx:W*spot.u,sy:H*spot.v,k:spot.k,curve:(Math.random()-.5)*g.w*T().efecto,done:false,vx:0,vy:0,lift:.05+Math.random()*.4,spin:0};
  if(duo){ball.tx=duo.tx;ball.ty=duo.ty;return}
